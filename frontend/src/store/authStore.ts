@@ -3,7 +3,22 @@ import { persist } from "zustand/middleware";
 
 export type UserRole = "Admin" | "Asset Manager" | "Department Head" | "Employee";
 
+/** Backend role enum -> human-friendly UI label. */
+export type BackendRole = "ADMIN" | "ASSET_MANAGER" | "DEPARTMENT_HEAD" | "EMPLOYEE";
+
+const ROLE_LABELS: Record<BackendRole, UserRole> = {
+  ADMIN: "Admin",
+  ASSET_MANAGER: "Asset Manager",
+  DEPARTMENT_HEAD: "Department Head",
+  EMPLOYEE: "Employee",
+};
+
+export function roleLabel(role: BackendRole | string): UserRole {
+  return ROLE_LABELS[role as BackendRole] ?? "Employee";
+}
+
 export interface AuthUser {
+  /** Parsed from the backend auth token (MOCK_TOKEN_<uuid>); may be empty. */
   id: string;
   name: string;
   email: string;
@@ -13,43 +28,32 @@ export interface AuthUser {
 
 interface AuthState {
   user: AuthUser | null;
+  /** HTTP Basic credentials (base64 of "email:password") sent on every API call. */
+  basicToken: string | null;
   isAuthenticated: boolean;
-  login: (user: AuthUser) => void;
+  login: (user: AuthUser, basicToken: string) => void;
   logout: () => void;
 }
 
-// Role map for demo quick-login
-export const DEMO_USERS: Record<string, AuthUser> = {
-  "admin@assetflow.io": {
-    id: "demo-1",
-    name: "Alex Admin",
-    email: "admin@assetflow.io",
-    role: "Admin",
-    avatar: "https://i.pravatar.cc/150?u=admin",
-  },
-  "manager@assetflow.io": {
-    id: "demo-2",
-    name: "Maria Manager",
-    email: "manager@assetflow.io",
-    role: "Asset Manager",
-    avatar: "https://i.pravatar.cc/150?u=manager",
-  },
-  "emp@assetflow.io": {
-    id: "demo-3",
-    name: "Ethan Employee",
-    email: "emp@assetflow.io",
-    role: "Employee",
-    avatar: "https://i.pravatar.cc/150?u=employee",
-  },
-};
+/** Extract the user UUID that the backend embeds in its "MOCK_TOKEN_<uuid>" token. */
+export function parseUserId(token: string | undefined | null): string {
+  if (!token) return "";
+  return token.startsWith("MOCK_TOKEN_") ? token.slice("MOCK_TOKEN_".length) : "";
+}
+
+/** Deterministic avatar for a user based on their email. */
+export function avatarFor(email: string): string {
+  return `https://i.pravatar.cc/150?u=${encodeURIComponent(email)}`;
+}
 
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       user: null,
+      basicToken: null,
       isAuthenticated: false,
-      login: (user) => set({ user, isAuthenticated: true }),
-      logout: () => set({ user: null, isAuthenticated: false }),
+      login: (user, basicToken) => set({ user, basicToken, isAuthenticated: true }),
+      logout: () => set({ user: null, basicToken: null, isAuthenticated: false }),
     }),
     {
       name: "assetflow-auth",
