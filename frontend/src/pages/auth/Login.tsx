@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useAuthStore, DEMO_USERS } from "@/store/authStore";
+import { useAuthStore, roleLabel, parseUserId, avatarFor } from "@/store/authStore";
+import { login as loginRequest, signup as signupRequest } from "@/features/auth/api";
+import { encodeBasicToken, ApiError } from "@/lib/api";
 
 const features = [
   { icon: "🏢", title: "Centralized Asset Control", desc: "Track every asset across departments in real-time." },
@@ -15,34 +17,61 @@ const features = [
   { icon: "🔔", title: "Smart Notifications", desc: "Stay updated on maintenance, bookings, and audits." },
 ];
 
+const DEMO_ACCOUNTS = [
+  { label: "Admin", email: "admin@assertflow.com", password: "admin123" },
+  { label: "Asset Manager", email: "manager@assertflow.com", password: "manager123" },
+  { label: "Employee", email: "employee@assertflow.com", password: "employee123" },
+];
+
 export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const login = useAuthStore((s) => s.login);
 
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState("admin@assetflow.io");
-  const [password, setPassword] = useState("demo123");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("admin@assertflow.com");
+  const [password, setPassword] = useState("admin123");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
   // Where to go after login (or default to dashboard)
   const from = (location.state as { from?: Location })?.from?.pathname ?? "/";
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setIsLoading(true);
-    await new Promise((r) => setTimeout(r, 700));
 
-    const user = DEMO_USERS[email];
-    if (!user) {
+    try {
+      const auth =
+        mode === "signup"
+          ? await signupRequest({ name, email, password })
+          : await loginRequest({ email, password });
+
+      login(
+        {
+          id: parseUserId(auth.token),
+          name: auth.name,
+          email: auth.email,
+          role: roleLabel(auth.role),
+          avatar: avatarFor(auth.email),
+        },
+        encodeBasicToken(email, password)
+      );
+      navigate(from, { replace: true });
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.status === 401 || err.status === 404
+            ? "Invalid email or password."
+            : err.message
+          : "Unable to reach the server. Is the backend running on port 8085?";
+      setError(message);
+    } finally {
       setIsLoading(false);
-      setError("Invalid email or password. Use a demo account below.");
-      return;
     }
-    login(user);
-    navigate(from, { replace: true });
   };
 
   return (
@@ -110,18 +139,39 @@ export function Login() {
 
           <Card className="border-0 shadow-none">
             <CardHeader className="px-0">
-              <CardTitle className="text-2xl font-bold">Welcome back</CardTitle>
-              <CardDescription className="text-base">Sign in to your AssetFlow account</CardDescription>
+              <CardTitle className="text-2xl font-bold">
+                {mode === "signup" ? "Create your account" : "Welcome back"}
+              </CardTitle>
+              <CardDescription className="text-base">
+                {mode === "signup"
+                  ? "Sign up for a new AssetFlow employee account"
+                  : "Sign in to your AssetFlow account"}
+              </CardDescription>
             </CardHeader>
 
             <CardContent className="px-0">
-              <form onSubmit={handleLogin} className="space-y-5">
+              <form onSubmit={handleSubmit} className="space-y-5">
+                {mode === "signup" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Full name</Label>
+                    <Input
+                      id="name"
+                      type="text"
+                      placeholder="Jane Doe"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="h-11"
+                      required
+                    />
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <Label htmlFor="email">Email address</Label>
                   <Input
                     id="email"
                     type="email"
-                    placeholder="admin@assetflow.io"
+                    placeholder="admin@assertflow.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="h-11"
@@ -132,7 +182,9 @@ export function Login() {
                 <div className="space-y-2">
                   <div className="flex justify-between items-center">
                     <Label htmlFor="password">Password</Label>
-                    <a href="#" className="text-xs text-primary hover:underline">Forgot password?</a>
+                    {mode === "login" && (
+                      <a href="#" className="text-xs text-primary hover:underline">Forgot password?</a>
+                    )}
                   </div>
                   <div className="relative">
                     <Input
@@ -162,35 +214,37 @@ export function Login() {
                 )}
 
                 {/* Demo role quick-select */}
-                <div className="rounded-lg bg-muted p-3 space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">Quick Demo Login</p>
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      { label: "Admin", email: "admin@assetflow.io" },
-                      { label: "Asset Manager", email: "manager@assetflow.io" },
-                      { label: "Employee", email: "emp@assetflow.io" },
-                    ].map((role) => (
-                      <button
-                        key={role.label}
-                        type="button"
-                        onClick={() => { setEmail(role.email); setPassword("demo123"); setError(""); }}
-                        className="text-xs px-2.5 py-1 rounded-md bg-background border hover:border-primary hover:text-primary transition-colors"
-                      >
-                        {role.label}
-                      </button>
-                    ))}
+                {mode === "login" && (
+                  <div className="rounded-lg bg-muted p-3 space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground">Quick Demo Login</p>
+                    <div className="flex flex-wrap gap-2">
+                      {DEMO_ACCOUNTS.map((role) => (
+                        <button
+                          key={role.label}
+                          type="button"
+                          onClick={() => {
+                            setEmail(role.email);
+                            setPassword(role.password);
+                            setError("");
+                          }}
+                          className="text-xs px-2.5 py-1 rounded-md bg-background border hover:border-primary hover:text-primary transition-colors"
+                        >
+                          {role.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <Button type="submit" className="w-full h-11 text-base" disabled={isLoading}>
                   {isLoading ? (
                     <span className="flex items-center gap-2">
                       <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
-                      Signing in...
+                      {mode === "signup" ? "Creating account..." : "Signing in..."}
                     </span>
                   ) : (
                     <span className="flex items-center gap-2">
-                      Sign In <ArrowRight className="h-4 w-4" />
+                      {mode === "signup" ? "Create account" : "Sign In"} <ArrowRight className="h-4 w-4" />
                     </span>
                   )}
                 </Button>
@@ -199,8 +253,17 @@ export function Login() {
           </Card>
 
           <p className="text-center text-sm text-muted-foreground mt-6">
-            Don't have an account?{" "}
-            <a href="#" className="text-primary font-medium hover:underline">Request access</a>
+            {mode === "signup" ? "Already have an account?" : "Don't have an account?"}{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setMode((m) => (m === "login" ? "signup" : "login"));
+                setError("");
+              }}
+              className="text-primary font-medium hover:underline"
+            >
+              {mode === "signup" ? "Sign in" : "Request access"}
+            </button>
           </p>
         </div>
       </motion.div>
