@@ -3,12 +3,15 @@ package com.assertflow.modules.auth;
 import com.assertflow.modules.auth.dto.AuthResponse;
 import com.assertflow.modules.auth.dto.LoginRequest;
 import com.assertflow.modules.auth.dto.RegisterRequest;
+import com.assertflow.modules.auth.dto.UserResponse;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class UserService {
@@ -53,6 +56,19 @@ public class UserService {
         }
 
         return new AuthResponse(user.getName(), user.getEmail(), user.getRole(), "MOCK_TOKEN_" + user.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserResponse> getAllUsers() {
+        return userRepository.findAll().stream()
+                .map(user -> UserResponse.builder()
+                        .id(user.getId())
+                        .name(user.getName())
+                        .email(user.getEmail())
+                        .role(user.getRole())
+                        .status(user.getStatus())
+                        .build())
+                .collect(Collectors.toList());
     }
 
     @Transactional
