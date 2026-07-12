@@ -7,6 +7,7 @@ import {
 } from "recharts";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ChartCard } from "@/components/shared/ChartCard";
+import { useDashboardKPIs } from "@/features/reports/api";
 import { CHART_COLORS, chartTooltipStyle, chartGridStroke, chartAxisTick } from "@/lib/chart-theme";
 import { staggerContainer } from "@/lib/motion";
 
@@ -27,15 +28,6 @@ const maintenanceFreqData = [
   { month: "May", issues: 9 },
   { month: "Jun", issues: 11 },
   { month: "Jul", issues: 7 },
-];
-
-const deptAllocationData = [
-  { name: "Engineering", assets: 120 },
-  { name: "HR", assets: 45 },
-  { name: "Design", assets: 60 },
-  { name: "Sales", assets: 80 },
-  { name: "IT", assets: 210 },
-  { name: "Marketing", assets: 35 },
 ];
 
 const bookingHeatmapData = [
@@ -69,6 +61,11 @@ function ExportButton() {
 }
 
 export function Reports() {
+  const { data: kpis } = useDashboardKPIs();
+  const categoryData = kpis
+    ? Object.entries(kpis.assetsByCategory).map(([name, assets]) => ({ name, assets }))
+    : [];
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -121,16 +118,22 @@ export function Reports() {
           </ResponsiveContainer>
         </ChartCard>
 
-        <ChartCard title="Department Allocations" description="Assets per department" action={<ExportButton />}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={deptAllocationData} barSize={28}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridStroke} />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={chartAxisTick} />
-              <YAxis axisLine={false} tickLine={false} tick={chartAxisTick} />
-              <Tooltip contentStyle={chartTooltipStyle} />
-              <Bar dataKey="assets" fill={CHART_COLORS[1]} radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+        <ChartCard title="Assets by Category" description="Live asset count per category" action={<ExportButton />}>
+          {categoryData.length === 0 ? (
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              No category data yet
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={categoryData} barSize={28}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridStroke} />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={chartAxisTick} />
+                <YAxis axisLine={false} tickLine={false} tick={chartAxisTick} allowDecimals={false} />
+                <Tooltip contentStyle={chartTooltipStyle} />
+                <Bar dataKey="assets" fill={CHART_COLORS[1]} radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </ChartCard>
 
         <ChartCard title="Idle Assets Breakdown" description="Distribution of unused assets" action={<ExportButton />} height="h-[280px]">
