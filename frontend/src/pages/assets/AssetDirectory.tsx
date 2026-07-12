@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, Filter, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/shared/DataTable";
-import { mockAssets } from "@/mock";
+import { LoadingState, ErrorState } from "@/components/shared/QueryState";
+import { useAssets } from "@/features/assets/api";
+import { enumLabel } from "@/lib/labels";
 import { staggerContainer } from "@/lib/motion";
 
 const PAGE_SIZE = 12;
@@ -26,26 +28,33 @@ const statusColors: Record<string, string> = {
   Allocated: "bg-blue-500/10 text-blue-700 border-blue-500/20",
   "Under Maintenance": "bg-red-500/10 text-red-700 border-red-500/20",
   Reserved: "bg-amber-500/10 text-amber-700 border-amber-500/20",
+  Lost: "bg-red-500/10 text-red-700 border-red-500/20",
   Retired: "bg-muted text-muted-foreground border-border",
+  Disposed: "bg-muted text-muted-foreground border-border",
 };
 
 const conditionColors: Record<string, string> = {
   New: "text-emerald-600",
   Good: "text-blue-600",
   Fair: "text-amber-600",
+  Damaged: "text-red-600",
   Poor: "text-red-600",
 };
 
 export function AssetDirectory() {
   const [searchTerm, setSearchTerm] = useState("");
   const [page, setPage] = useState(1);
+  const { data: assets = [], isLoading, isError, error, refetch } = useAssets();
 
-  const filteredAssets = mockAssets.filter(
-    (asset) =>
-      asset.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      asset.tag.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      asset.category.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredAssets = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    return assets.filter(
+      (asset) =>
+        asset.name.toLowerCase().includes(term) ||
+        asset.tag.toLowerCase().includes(term) ||
+        (asset.categoryName ?? "").toLowerCase().includes(term)
+    );
+  }, [assets, searchTerm]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAssets.length / PAGE_SIZE));
   const paginated = filteredAssets.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -88,7 +97,7 @@ export function AssetDirectory() {
             </>
           }
           footer={
-            filteredAssets.length > 0 && (
+            !isLoading && !isError && filteredAssets.length > 0 && (
               <DataTablePagination
                 page={page}
                 totalPages={totalPages}
@@ -99,63 +108,79 @@ export function AssetDirectory() {
             )
           }
         >
-          <Table className="enterprise-table">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Asset Tag</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead className="hidden md:table-cell">Location</TableHead>
-                <TableHead>Condition</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {paginated.map((asset) => (
-                <TableRow key={asset.id}>
-                  <TableCell>
-                    <span className="font-mono text-xs font-medium bg-muted/60 px-2 py-1 rounded">
-                      {asset.tag}
-                    </span>
-                  </TableCell>
-                  <TableCell className="font-medium max-w-[200px] truncate">{asset.name}</TableCell>
-                  <TableCell className="text-muted-foreground">{asset.category}</TableCell>
-                  <TableCell className="hidden md:table-cell text-muted-foreground text-sm">
-                    {asset.location}
-                  </TableCell>
-                  <TableCell>
-                    <span className={`text-sm font-medium ${conditionColors[asset.condition]}`}>
-                      {asset.condition}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline" className={statusColors[asset.status]}>
-                      {asset.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </TableCell>
+          {isLoading ? (
+            <LoadingState label="Loading assets…" />
+          ) : isError ? (
+            <ErrorState error={error} onRetry={() => refetch()} />
+          ) : (
+            <Table className="enterprise-table">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Asset Tag</TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead className="hidden md:table-cell">Location</TableHead>
+                  <TableHead>Condition</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
-              ))}
-              {filteredAssets.length === 0 && (
-                <DataTableEmpty
-                  colSpan={7}
-                  variant="search"
-                  title="No assets found"
-                  description="Try adjusting your search or filters to find what you're looking for."
-                  action={
-                    <Button size="sm" onClick={() => setSearchTerm("")}>
-                      Clear search
-                    </Button>
-                  }
-                />
-              )}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {paginated.map((asset) => {
+                  const condition = enumLabel(asset.condition);
+                  const status = enumLabel(asset.status);
+                  return (
+                    <TableRow key={asset.id}>
+                      <TableCell>
+                        <span className="font-mono text-xs font-medium bg-muted/60 px-2 py-1 rounded">
+                          {asset.tag}
+                        </span>
+                      </TableCell>
+                      <TableCell className="font-medium max-w-[200px] truncate">{asset.name}</TableCell>
+                      <TableCell className="text-muted-foreground">{asset.categoryName}</TableCell>
+                      <TableCell className="hidden md:table-cell text-muted-foreground text-sm">
+                        {asset.location}
+                      </TableCell>
+                      <TableCell>
+                        <span className={`text-sm font-medium ${conditionColors[condition] ?? "text-muted-foreground"}`}>
+                          {condition}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={statusColors[status] ?? "bg-muted text-muted-foreground"}>
+                          {status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="icon" className="h-8 w-8">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {filteredAssets.length === 0 && (
+                  <DataTableEmpty
+                    colSpan={7}
+                    variant={searchTerm ? "search" : "assets"}
+                    title={searchTerm ? "No assets found" : "No assets yet"}
+                    description={
+                      searchTerm
+                        ? "Try adjusting your search or filters to find what you're looking for."
+                        : "Register your first asset to start tracking it here."
+                    }
+                    action={
+                      searchTerm ? (
+                        <Button size="sm" onClick={() => setSearchTerm("")}>
+                          Clear search
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                )}
+              </TableBody>
+            </Table>
+          )}
         </DataTable>
       </motion.div>
     </motion.div>
