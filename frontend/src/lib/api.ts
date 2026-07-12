@@ -18,7 +18,7 @@ interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   query?: Record<string, QueryValue>;
-  /** Skip attaching the stored Basic auth header (used by login/signup). */
+  /** Skip attaching the stored bearer token header (used by login/signup). */
   skipAuth?: boolean;
 }
 
@@ -56,8 +56,8 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   if (!skipAuth) {
-    const token = useAuthStore.getState().basicToken;
-    if (token) headers.Authorization = `Basic ${token}`;
+    const token = useAuthStore.getState().token;
+    if (token) headers.Authorization = `Bearer ${token}`;
   }
 
   const response = await fetch(buildUrl(path, query), {
@@ -67,7 +67,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   });
 
   if (response.status === 401) {
-    // Credentials are stale/invalid — clear session so the app redirects to login.
+    // Token is stale/invalid — clear session so the app redirects to login.
     useAuthStore.getState().logout();
     throw new ApiError(401, "Your session has expired. Please sign in again.");
   }
@@ -80,9 +80,4 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
 
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
-}
-
-/** Encode HTTP Basic credentials to the base64 token the API expects. */
-export function encodeBasicToken(email: string, password: string): string {
-  return btoa(`${email}:${password}`);
 }

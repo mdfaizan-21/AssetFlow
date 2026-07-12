@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useAuthStore, roleLabel, parseUserId, avatarFor } from "@/store/authStore";
+import { useAuthStore, roleLabel, avatarFor } from "@/store/authStore";
 import { login as loginRequest, signup as signupRequest } from "@/features/auth/api";
-import { encodeBasicToken, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 
 const features = [
   { icon: "🏢", title: "Centralized Asset Control", desc: "Track every asset across departments in real-time." },
@@ -52,13 +52,13 @@ export function Login() {
 
       login(
         {
-          id: parseUserId(auth.token),
+          id: auth.email,
           name: auth.name,
           email: auth.email,
           role: roleLabel(auth.role),
           avatar: avatarFor(auth.email),
         },
-        encodeBasicToken(email, password)
+        auth.token
       );
       navigate(from, { replace: true });
     } catch (err) {

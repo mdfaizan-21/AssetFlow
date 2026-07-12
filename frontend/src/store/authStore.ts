@@ -18,7 +18,6 @@ export function roleLabel(role: BackendRole | string): UserRole {
 }
 
 export interface AuthUser {
-  /** Parsed from the backend auth token (MOCK_TOKEN_<uuid>); may be empty. */
   id: string;
   name: string;
   email: string;
@@ -28,17 +27,11 @@ export interface AuthUser {
 
 interface AuthState {
   user: AuthUser | null;
-  /** HTTP Basic credentials (base64 of "email:password") sent on every API call. */
-  basicToken: string | null;
+  /** JWT bearer token sent as `Authorization: Bearer <token>` on every API call. */
+  token: string | null;
   isAuthenticated: boolean;
-  login: (user: AuthUser, basicToken: string) => void;
+  login: (user: AuthUser, token: string) => void;
   logout: () => void;
-}
-
-/** Extract the user UUID that the backend embeds in its "MOCK_TOKEN_<uuid>" token. */
-export function parseUserId(token: string | undefined | null): string {
-  if (!token) return "";
-  return token.startsWith("MOCK_TOKEN_") ? token.slice("MOCK_TOKEN_".length) : "";
 }
 
 /** Deterministic avatar for a user based on their email. */
@@ -50,10 +43,10 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       user: null,
-      basicToken: null,
+      token: null,
       isAuthenticated: false,
-      login: (user, basicToken) => set({ user, basicToken, isAuthenticated: true }),
-      logout: () => set({ user: null, basicToken: null, isAuthenticated: false }),
+      login: (user, token) => set({ user, token, isAuthenticated: true }),
+      logout: () => set({ user: null, token: null, isAuthenticated: false }),
     }),
     {
       name: "assetflow-auth",
